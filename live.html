@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTC Lab — เทรดสด (เงินสมมติ)</title>
+<style>
+  :root{--bg:#0f1115;--card:#171a21;--line:#262b36;--fg:#e6e9ef;--dim:#8b93a5;
+    --good:#3ddc97;--bad:#ff6b6b;--hold:#5b8def;--warn:#ffb454}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 system-ui,"Segoe UI",sans-serif}
+  .wrap{max-width:900px;margin:0 auto;padding:20px 16px 60px}
+  h1{font-size:19px;margin:0}
+  .sub{color:var(--dim);font-size:12px;margin-bottom:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
+  h2{font-size:13px;margin:0 0 12px;color:var(--dim);font-weight:600}
+  .price{font-size:38px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+  .tick{font-size:13px;color:var(--dim)}
+  .live{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--bad);margin-right:6px}
+  .live.on{background:var(--good)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+  label{display:block;font-size:12px;color:var(--dim);margin-bottom:4px}
+  input{width:100%;background:#0c0e12;border:1px solid var(--line);color:var(--fg);
+    border-radius:6px;padding:7px 9px;font:inherit;font-size:14px}
+  input:disabled{opacity:.45}
+  button{background:var(--hold);color:#fff;border:0;border-radius:6px;padding:11px 20px;
+    font:inherit;font-weight:600;cursor:pointer}
+  button:disabled{opacity:.4;cursor:default}
+  button.sell{background:var(--warn);color:#000}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--dim);font-weight:400;padding:8px 14px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+  td,th{padding:7px 0;border-bottom:1px solid var(--line);text-align:left}
+  td:last-child,th:last-child{text-align:right}
+  th{color:var(--dim);font-weight:400;font-size:12px}
+  tr:last-child td{border-bottom:0}
+  .good{color:var(--good)}.bad{color:var(--bad)}.warn{color:var(--warn)}.dim{color:var(--dim)}
+  .big{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+  .pos{background:#12261f;border:1px solid #265444;border-radius:8px;padding:12px;margin-top:12px}
+  .bar{height:5px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:8px}
+  .bar i{display:block;height:100%;background:var(--good);transition:width .3s}
+  .note{font-size:12px;color:var(--dim);line-height:1.7;margin-top:10px}
+  .cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:4px}
+  .cmp div{padding:10px;border-radius:8px;border:1px solid var(--line)}
+  .log{max-height:240px;overflow:auto}
+  .chk{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--dim);cursor:pointer}
+  .chk input{width:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>BTC Lab — เทรดสด</h1>
+  <div class="sub">เงินสมมติล้วน · ราคาจริงเรียลไทม์จาก Binance · ไม่มีการเชื่อมต่อบัญชีจริง ไม่มีเงินจริงเคลื่อนไหว
+    &nbsp;·&nbsp; <a href="index.html" style="color:var(--hold)">→ โหมดทดสอบกับอดีต</a></div>
+
+  <div class="card">
+    <div class="tick"><span class="live" id="dot"></span><span id="conn">กำลังเชื่อมต่อ...</span></div>
+    <div class="price" id="px">—</div>
+    <div class="tick" id="upd"></div>
+  </div>
+
+  <div class="card">
+    <h2>เกณฑ์</h2>
+    <div class="grid">
+      <div><label>เงินตั้งต้น (บาท)</label><input id="cap" type="number" value="100000" step="10000"></div>
+      <div><label>ขายอัตโนมัติที่กำไร %</label><input id="tgt" type="number" value="3" min="0.1" step="0.5"></div>
+      <div><label>ตัดขาดทุนที่ % (0 = ไม่ตัด)</label><input id="stp" type="number" value="0" min="0" step="1"></div>
+      <div><label>ค่าธรรมเนียม %/ขา</label><input id="fee" type="number" value="0.1" min="0" step="0.05"></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <label class="chk"><input type="checkbox" id="auto"> ซื้อใหม่อัตโนมัติทันทีหลังขาย (เดินเองไปเรื่อยๆ)</label>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button id="buy">ซื้อ</button>
+      <button id="sell" class="sell">ขายทิ้งเดี๋ยวนี้</button>
+      <button id="reset" class="ghost">ล้างเริ่มใหม่</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>พอร์ต</h2>
+    <table id="port"></table>
+    <div id="posBox"></div>
+  </div>
+
+  <div class="card">
+    <h2>เทียบกับการไม่ทำอะไรเลย</h2>
+    <div class="cmp">
+      <div><div class="dim" style="font-size:12px">กลยุทธ์คุณ</div><div class="big" id="mine">—</div></div>
+      <div><div class="dim" style="font-size:12px">ถ้าซื้อครั้งแรกแล้วถือเฉยๆ</div><div class="big" id="hold">—</div></div>
+    </div>
+    <div id="gap" class="note"></div>
+  </div>
+
+  <div class="card">
+    <h2>บันทึกการเทรด</h2>
+    <div class="log"><table id="log"></table></div>
+    <div class="note">
+      ทุกอย่างเก็บในเครื่องคุณ (localStorage) ปิดเบราว์เซอร์แล้วกลับมาต่อได้ — แต่ล้างข้อมูลเบราว์เซอร์แล้วหายนะ<br>
+      <b>ตัวเลขที่ต้องจ้อง:</b> ช่อง "ถ้าซื้อครั้งแรกแล้วถือเฉยๆ" ข้างบน — ถ้าหลังผ่านไปหลายเดือนมันยังนำอยู่
+      แปลว่าการกดปุ่มทั้งหมดของคุณมีมูลค่าติดลบ
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'btclab.live.v1';
+const baht = x => x.toLocaleString('th-TH',{maximumFractionDigits:0}) + ' ฿';
+const pct = x => (x>=0?'+':'') + (x*100).toFixed(2) + '%';
+const now = () => Date.now();
+
+const fresh = () => ({ cash:100000, start:100000, coin:0, entry:0, entryAt:0,
+  firstPx:0, firstAt:0, trades:[] });
+let S = JSON.parse(localStorage.getItem(KEY) || 'null') || fresh();
+let price = 0;
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const P = () => ({ tgt:+$('tgt').value/100, stp:+$('stp').value/100, fee:+$('fee').value/100 });
+
+function buy(px){
+  if(S.coin || !px || S.cash<=0) return;
+  const p = P();
+  S.coin = S.cash*(1-p.fee)/px; S.entry = px; S.entryAt = now(); S.cash = 0;
+  if(!S.firstPx){ S.firstPx = px; S.firstAt = now(); }
+  save(); render();
+}
+
+function sell(px, why){
+  if(!S.coin || !px) return;
+  const p = P();
+  S.cash = S.coin*px*(1-p.fee);
+  S.trades.unshift({ at:now(), entry:S.entry, exit:px, ret:px/S.entry-1,
+    held:(now()-S.entryAt)/36e5, why });
+  S.coin = 0; S.entry = 0;
+  save(); render();
+  if(why!=='มือ' && $('auto').checked) buy(px);
+}
+
+// ราคาขยับทุกวินาที -> เช็คเป้า/จุดตัดขาดทุนที่นี่ (นี่คือ "ขายอัตโนมัติ")
+function onPrice(px){
+  price = px;
+  if(S.coin){
+    const p = P();
+    if(p.stp && px <= S.entry*(1-p.stp)) return sell(px, 'ตัดขาดทุน');
+    if(px >= S.entry*(1+p.tgt)) return sell(px, 'ถึงเป้า');
+  }
+  render();
+}
+
+function equity(){ return S.cash + S.coin*price; }
+function holdEquity(){ // ถ้าซื้อครั้งแรกแล้วไม่ทำอะไรเลย
+  if(!S.firstPx || !price) return null;
+  const p = P();
+  return S.start*(1-p.fee)/S.firstPx*price;
+}
+
+function render(){
+  $('px').textContent = price ? price.toLocaleString('en-US',{minimumFractionDigits:2}) + ' USDT' : '—';
+  const eq = equity(), pnl = eq/S.start - 1;
+  const rows = [
+    ['เงินสด', baht(S.cash)],
+    ['มูลค่ารวมตอนนี้', `<b>${baht(eq)}</b>`],
+    ['กำไร/ขาดทุน', `<span class="${pnl>=0?'good':'bad'}">${pct(pnl)} (${baht(eq-S.start)})</span>`],
+    ['ปิดไม้ไปแล้ว', S.trades.length + ' ไม้'],
+  ];
+  $('port').innerHTML = rows.map(([a,b])=>`<tr><td class="dim">${a}</td><td>${b}</td></tr>`).join('');
+
+  if(S.coin && price){
+    const p = P(), un = price/S.entry-1, tgtPx = S.entry*(1+p.tgt);
+    const prog = Math.max(0, Math.min(100, un/p.tgt*100));
+    $('posBox').innerHTML = `<div class="pos">
+      <div class="row" style="justify-content:space-between">
+        <span class="dim">ถือไม้อยู่ · เข้าที่ ${S.entry.toLocaleString('en-US',{minimumFractionDigits:2})}</span>
+        <span class="${un>=0?'good':'bad'}"><b>${pct(un)}</b></span>
+      </div>
+      <div class="bar"><i style="width:${prog}%"></i></div>
+      <div class="tick" style="margin-top:6px">
+        เป้าขายที่ ${tgtPx.toLocaleString('en-US',{minimumFractionDigits:2})} ·
+        ถือมา ${fmtHeld((now()-S.entryAt)/36e5)}
+        ${p.stp?` · ตัดขาดทุนที่ ${(S.entry*(1-p.stp)).toLocaleString('en-US',{minimumFractionDigits:2})}`:' · <span class="warn">ไม่มีจุดตัดขาดทุน</span>'}
+      </div></div>`;
+  } else $('posBox').innerHTML = '';
+
+  const h = holdEquity();
+  $('mine').innerHTML = `<span class="${pnl>=0?'good':'bad'}">${baht(eq)}</span>`;
+  if(h===null){ $('hold').textContent='—'; $('gap').textContent='ยังไม่ได้ซื้อไม้แรก'; }
+  else {
+    const hp = h/S.start-1;
+    $('hold').innerHTML = `<span class="${hp>=0?'good':'bad'}">${baht(h)}</span>`;
+    const d = eq-h;
+    $('gap').innerHTML = Math.abs(d)<1 ? 'เท่ากันพอดี' :
+      d>0 ? `<span class="good">กลยุทธ์คุณนำอยู่ ${baht(d)}</span> — ถ้ายังนำหลังผ่านไปหลายเดือน ค่อยเชื่อ ตอนนี้ยังสั้นเกินจะบอกอะไร`
+          : `<span class="bad">การกดปุ่มของคุณทำให้เสียไป ${baht(-d)}</span> เทียบกับการซื้อครั้งแรกแล้วไม่แตะอะไรเลย`;
+  }
+
+  $('log').innerHTML = S.trades.length
+    ? '<tr><th>เวลา</th><th>เข้า</th><th>ออก</th><th>ถือ</th><th>ผล</th></tr>' + S.trades.map(t=>
+        `<tr><td class="dim">${new Date(t.at).toLocaleString('th-TH',{dateStyle:'short',timeStyle:'short'})}</td>
+         <td class="dim">${t.entry.toFixed(0)}</td><td class="dim">${t.exit.toFixed(0)}</td>
+         <td class="dim">${fmtHeld(t.held)}</td>
+         <td class="${t.ret>=0?'good':'bad'}">${pct(t.ret)} <span class="dim" style="font-size:11px">${t.why}</span></td></tr>`).join('')
+    : '<tr><td class="dim">ยังไม่มีการเทรด</td></tr>';
+
+  $('buy').disabled = !!S.coin || !price;
+  $('sell').disabled = !S.coin || !price;
+  $('cap').disabled = !!(S.coin || S.trades.length);
+}
+
+const fmtHeld = h => h<1 ? Math.round(h*60)+' นาที' : h<48 ? h.toFixed(1)+' ชม.' : (h/24).toFixed(1)+' วัน';
+
+// ---- ราคาเรียลไทม์ ----
+let ws;
+function connect(){
+  ws = new WebSocket('wss://stream.binance.com:9443/ws/btcusdt@miniTicker');
+  ws.onopen = () => { $('dot').classList.add('on'); $('conn').textContent = 'ต่อแล้ว · Binance'; };
+  ws.onmessage = e => {
+    onPrice(+JSON.parse(e.data).c);
+    $('upd').textContent = 'อัปเดตล่าสุด ' + new Date().toLocaleTimeString('th-TH');
+  };
+  ws.onclose = () => {
+    $('dot').classList.remove('on'); $('conn').textContent = 'หลุด · กำลังต่อใหม่...';
+    setTimeout(connect, 3000);
+  };
+  ws.onerror = () => ws.close();
+}
+
+$('buy').onclick = () => buy(price);
+$('sell').onclick = () => sell(price, 'มือ');
+$('reset').onclick = () => {
+  if(!confirm('ล้างประวัติทั้งหมดและเริ่มใหม่?')) return;
+  S = fresh(); S.cash = S.start = +$('cap').value || 100000; save(); render();
+};
+$('cap').onchange = () => { if(!S.coin && !S.trades.length){ S.cash = S.start = +$('cap').value; save(); render(); } };
+
+render(); connect();
+</script>
+</body>
+</html>

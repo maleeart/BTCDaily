@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTC Lab — ทดสอบกลยุทธ์ด้วยเงินสมมติ ราคาจริง</title>
+<style>
+  :root{
+    --bg:#0f1115; --card:#171a21; --line:#262b36; --fg:#e6e9ef; --dim:#8b93a5;
+    --good:#3ddc97; --bad:#ff6b6b; --hold:#5b8def; --warn:#ffb454;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 system-ui,"Segoe UI",sans-serif}
+  .wrap{max-width:1100px;margin:0 auto;padding:24px 16px 60px}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{color:var(--dim);font-size:13px;margin-bottom:20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+  label{display:block;font-size:12px;color:var(--dim);margin-bottom:4px}
+  input,select{width:100%;background:#0c0e12;border:1px solid var(--line);color:var(--fg);
+    border-radius:6px;padding:7px 9px;font:inherit;font-size:14px}
+  button{background:var(--hold);color:#fff;border:0;border-radius:6px;padding:10px 18px;
+    font:inherit;font-weight:600;cursor:pointer}
+  button:disabled{opacity:.5;cursor:default}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--dim);font-weight:400}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  td{padding:7px 0;border-bottom:1px solid var(--line)}
+  td:last-child{text-align:right;font-weight:600}
+  tr:last-child td{border-bottom:0}
+  .good{color:var(--good)} .bad{color:var(--bad)} .warn{color:var(--warn)} .dim{color:var(--dim)}
+  canvas{width:100%;height:260px;display:block}
+  .legend{display:flex;gap:16px;font-size:12px;color:var(--dim);margin-top:8px}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
+  .verdict{padding:12px 14px;border-radius:8px;font-size:14px;margin-top:14px;border:1px solid}
+  .v-bad{background:#2a1618;border-color:#5a2a2e;color:#ffc9c9}
+  .v-good{background:#12261f;border-color:#265444;color:#b9f5dc}
+  .note{font-size:12px;color:var(--dim);margin-top:10px;line-height:1.7}
+  .err{color:var(--bad);font-size:13px;margin-top:10px}
+  h2{font-size:14px;margin:0 0 12px;color:var(--dim);font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>BTC Lab — ทดสอบกับอดีต</h1>
+  <div class="sub">เงินสมมติ · ราคาจริงจาก Binance · ปรับเกณฑ์ได้ทุกตัว · ไม่มีการเชื่อมต่อบัญชีจริง
+    &nbsp;·&nbsp; <a href="live.html" style="color:var(--hold)">→ โหมดเทรดสด</a></div>
+
+  <div class="card">
+    <div class="grid">
+      <div><label>เหรียญ</label><select id="sym">
+        <option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>BNBUSDT</option><option>XRPUSDT</option>
+      </select></div>
+      <div><label>แท่งเทียน</label><select id="iv">
+        <option value="1h">1 ชั่วโมง</option><option value="4h">4 ชั่วโมง</option><option value="1d" selected>1 วัน</option>
+      </select></div>
+      <div><label>ย้อนหลัง (ปี)</label><input id="yrs" type="number" value="5" min="1" max="9" step="1"></div>
+      <div><label>เงินเริ่มต้น (บาท)</label><input id="cap" type="number" value="100000" step="10000"></div>
+    </div>
+    <div class="grid" style="margin-top:12px">
+      <div><label>RSI กี่แท่ง</label><input id="rn" type="number" value="14" min="2" max="50"></div>
+      <div><label>เข้าเมื่อ RSI ต่ำกว่า</label><input id="rlo" type="number" value="35" min="5" max="60"></div>
+      <div><label>เป้ากำไร % (ขายทันที)</label><input id="tgt" type="number" value="3" min="0.5" max="100" step="0.5"></div>
+      <div><label>ตัดขาดทุนที่ % (0 = ไม่ตัด)</label><input id="stp" type="number" value="0" min="0" max="90" step="1"></div>
+      <div><label>ค่าธรรมเนียม %/ขา</label><input id="fee" type="number" value="0.1" min="0" max="1" step="0.05"></div>
+      <div><label>เพดานไม้ต่อวัน</label><input id="mpd" type="number" value="2" min="1" max="20"></div>
+    </div>
+    <div class="row">
+      <button id="go">ทดสอบ</button>
+      <button class="ghost" id="check">ตรวจสอบความถูกต้องของโปรแกรม</button>
+      <span id="status" class="dim" style="font-size:13px"></span>
+    </div>
+    <div id="err" class="err"></div>
+  </div>
+
+  <div class="card" id="out" style="display:none">
+    <h2>ผลลัพธ์</h2>
+    <table id="tbl"></table>
+    <div id="verdict"></div>
+  </div>
+
+  <div class="card" id="chartCard" style="display:none">
+    <h2>เส้นเงินในพอร์ต</h2>
+    <canvas id="cv"></canvas>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--hold)"></i>กลยุทธ์คุณ</span>
+      <span><i class="dot" style="background:var(--dim)"></i>ซื้อแล้วถือเฉยๆ</span>
+    </div>
+    <div class="note">
+      กติกาในการจำลอง — สัญญาณเกิดตอน<b>ปิดแท่ง</b> เข้าไม้ที่<b>ราคาเปิดแท่งถัดไป</b> (กัน lookahead bias
+      คือการแอบรู้อนาคต ซึ่งทำให้ backtest สวยปลอมๆ) · ขายเป้ากำไรใช้ limit order ฟิลเมื่อ<b>ไส้เทียนแตะ</b> ·
+      ตัดขาดทุนฟิลเมื่อไส้ล่างแตะ · ถ้าแท่งเดียวแตะทั้งสองฝั่ง นับว่า<b>โดนตัดขาดทุนก่อน</b> (สมมติฐานที่แย่ที่สุด ปลอดภัยกว่าเดา)
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const pct = x => (x*100).toFixed(1) + '%';
+const baht = x => Math.round(x).toLocaleString('th-TH') + ' ฿';
+
+async function klines(sym, iv, years){
+  const out = [];
+  for(let t = Date.now() - years*365*864e5;;){
+    const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=${sym}&interval=${iv}&startTime=${t}&limit=1000`);
+    if(!r.ok) throw new Error('ดึงข้อมูลจาก Binance ไม่ได้ (' + r.status + ')');
+    const rows = await r.json();
+    if(!rows.length) break;
+    for(const k of rows) out.push({t:k[0], o:+k[1], h:+k[2], l:+k[3], c:+k[4]});
+    if(rows.length < 1000) break;
+    t = rows[rows.length-1][0] + 1;
+  }
+  return out;
+}
+
+function rsi(c, n){
+  const out = Array(c.length).fill(null);
+  if(c.length <= n) return out;
+  let g=0, l=0;
+  for(let i=1;i<=n;i++){ const d=c[i]-c[i-1]; d>=0 ? g+=d : l-=d; }
+  g/=n; l/=n;
+  const val = () => l===0 ? 100 : 100 - 100/(1 + g/l);
+  out[n] = val();
+  for(let i=n+1;i<c.length;i++){
+    const d = c[i]-c[i-1];
+    g = (g*(n-1) + (d>0?d:0))/n;
+    l = (l*(n-1) + (d<0?-d:0))/n;
+    out[i] = val();
+  }
+  return out;
+}
+
+// สัญญาณที่ปิดแท่ง i -> เข้าที่เปิดแท่ง i+1.  ออก: limit ที่เป้า / stop ที่จุดตัด (ถ้าเปิดใช้)
+function simulate(b, p){
+  const r = rsi(b.map(x=>x.c), p.rn);
+  let cash=1, coin=0, entry=0, entryIdx=0;
+  let day=-1, today=0, locked=0;
+  const trades=[], eq=[], hold=[];
+  const coin0 = (1-p.fee)/b[0].o;
+
+  for(let i=0;i<b.length-1;i++){
+    const d = Math.floor(b[i].t/864e5);
+    if(d!==day){ day=d; today=0; }
+
+    if(coin){
+      const tgt = entry*(1+p.tgt), stop = p.stp ? entry*(1-p.stp) : null;
+      // แท่งเดียวแตะทั้งคู่ -> ถือว่าโดน stop ก่อน (worst case, ไม่เข้าข้างตัวเอง)
+      if(stop && b[i].l <= stop){
+        cash = coin*stop*(1-p.fee); coin=0;
+        trades.push({ret:-p.stp, days:(b[i].t-b[entryIdx].t)/864e5, stop:true});
+      } else if(b[i].h >= tgt){
+        cash = coin*tgt*(1-p.fee); coin=0;
+        trades.push({ret:p.tgt, days:(b[i].t-b[entryIdx].t)/864e5, stop:false});
+      }
+    } else if(r[i]!==null && r[i]<p.rlo && r[i]>r[i-1] && today<p.mpd){
+      const px = b[i+1].o;
+      coin = cash*(1-p.fee)/px; entry=px; entryIdx=i+1; cash=0; today++;
+    }
+    if(coin) locked++;
+    eq.push(cash + coin*b[i].c);
+    hold.push(coin0*b[i].c);
+  }
+  const last = b[b.length-1];
+  const dd = e => { let pk=0,m=0; for(const v of e){ pk=Math.max(pk,v); m=Math.min(m, v/pk-1);} return m; };
+  const wins = trades.filter(t=>t.ret>0).length;
+  return {
+    ret: cash + coin*last.c*(1-p.fee) - 1,
+    hold: coin0*last.c*(1-p.fee) - 1,
+    dd: dd(eq), holdDd: dd(hold), eq, holdEq: hold, trades,
+    win: trades.length ? wins/trades.length : null,
+    locked: locked/(b.length-1),
+    stuck: coin ? {loss:last.c/entry-1, days:(last.t-b[entryIdx].t)/864e5} : null,
+    bars: b.length,
+  };
+}
+
+function draw(s){
+  const cv = $('cv'), dpr = devicePixelRatio||1;
+  const w = cv.clientWidth, h = 260;
+  cv.width = w*dpr; cv.height = h*dpr;
+  const x = cv.getContext('2d'); x.scale(dpr,dpr); x.clearRect(0,0,w,h);
+  const all = s.eq.concat(s.holdEq);
+  const lo = Math.min(...all), hi = Math.max(...all), pad = 12;
+  const X = i => pad + i/(s.eq.length-1)*(w-pad*2);
+  const Y = v => h-pad - (v-lo)/((hi-lo)||1)*(h-pad*2);
+  const line = (arr, col, lw) => {
+    x.beginPath(); x.strokeStyle=col; x.lineWidth=lw;
+    arr.forEach((v,i)=> i?x.lineTo(X(i),Y(v)):x.moveTo(X(i),Y(v)));
+    x.stroke();
+  };
+  x.strokeStyle='#262b36'; x.lineWidth=1;
+  x.beginPath(); x.moveTo(pad,Y(1)); x.lineTo(w-pad,Y(1)); x.stroke(); // เส้นทุนเดิม
+  line(s.holdEq, '#8b93a5', 1.5);
+  line(s.eq, '#5b8def', 2);
+}
+
+function render(s, cap){
+  const beat = s.ret > s.hold;
+  const rows = [
+    ['เงินปลายทาง', `<span class="${s.ret>0?'good':'bad'}">${baht(cap*(1+s.ret))}</span>`],
+    ['ผลตอบแทนกลยุทธ์', `<span class="${s.ret>0?'good':'bad'}">${pct(s.ret)}</span>`],
+    ['ถ้าซื้อแล้วถือเฉยๆ', `<span class="${beat?'dim':'good'}">${pct(s.hold)} → ${baht(cap*(1+s.hold))}</span>`],
+    ['ชนะ', s.win===null ? '<span class="dim">ยังไม่ปิดสักไม้</span>'
+       : `${pct(s.win)} <span class="dim" style="font-weight:400">(${s.trades.length} ไม้ที่ปิดได้)</span>`],
+    ['ขาดทุนสูงสุดระหว่างทาง', `<span class="bad">${pct(s.dd)}</span> <span class="dim" style="font-weight:400">/ ถือเฉยๆ ${pct(s.holdDd)}</span>`],
+    ['เงินถูกล็อกในไม้', pct(s.locked) + ' ของเวลา'],
+  ];
+  if(s.stuck) rows.push(['ตอนนี้ยังติดอยู่',
+    `<span class="warn">${pct(s.stuck.loss)} มา ${Math.round(s.stuck.days)} วัน</span>`]);
+  $('tbl').innerHTML = rows.map(([a,b])=>`<tr><td class="dim">${a}</td><td>${b}</td></tr>`).join('');
+
+  const gap = s.hold - s.ret;
+  let v;
+  if(beat) v = `<div class="verdict v-good">ชนะการซื้อแล้วถือ <b>${pct(s.ret-s.hold)}</b> — ลองเปลี่ยนเหรียญ/ช่วงเวลาดูว่ายังชนะไหม ถ้าชนะแค่บางกรณี แปลว่าเจอ noise ไม่ใช่ edge</div>`;
+  else v = `<div class="verdict v-bad">แพ้การนอนเฉยๆ <b>${pct(gap)}</b> — เงินหายไป <b>${baht(cap*gap)}</b> เมื่อเทียบกับการไม่ทำอะไรเลย${
+    s.win!==null && s.win===1 ? '<br>และ <b>ชนะ 100%</b> ไม่ได้แปลว่าไม่แพ้ — ไม้ที่แพ้แค่ยังไม่ถูกปิด มันอยู่ในช่อง "ตอนนี้ยังติดอยู่"' : ''}</div>`;
+  $('verdict').innerHTML = v;
+  $('out').style.display = $('chartCard').style.display = '';
+  draw(s);
+}
+
+const P = () => ({
+  rn:+$('rn').value, rlo:+$('rlo').value, tgt:+$('tgt').value/100,
+  stp:+$('stp').value/100, fee:+$('fee').value/100, mpd:+$('mpd').value,
+});
+
+$('go').onclick = async () => {
+  $('err').textContent=''; $('go').disabled=true; $('status').textContent='กำลังดึงราคาจริง...';
+  try{
+    const b = await klines($('sym').value, $('iv').value, +$('yrs').value);
+    if(b.length<60) throw new Error('ข้อมูลน้อยเกินไป');
+    $('status').textContent = `${b.length} แท่ง · ${new Date(b[0].t).toLocaleDateString('th-TH')} → ${new Date(b[b.length-1].t).toLocaleDateString('th-TH')}`;
+    render(simulate(b, P()), +$('cap').value);
+  }catch(e){ $('err').textContent = 'ผิดพลาด: ' + e.message; $('status').textContent=''; }
+  $('go').disabled=false;
+};
+
+// ตรวจสอบว่าตัวจำลองไม่โกง — ถ้าอันไหนแดง อย่าเชื่อผลลัพธ์
+$('check').onclick = () => {
+  const bar = (t,o,h,l,c) => ({t,o,h,l,c});
+  const T = [];
+  const ok = (c,m) => T.push({c,m});
+  const base = {rn:14, rlo:35, tgt:0.05, stp:0, fee:0.001, mpd:99};
+
+  ok(rsi(Array.from({length:40},(_,i)=>100+i),14).slice(-1)[0]===100, 'ราคาขึ้นล้วน RSI ต้อง = 100');
+  ok(rsi(Array.from({length:40},(_,i)=>100-i),14).slice(-1)[0]===0, 'ราคาลงล้วน RSI ต้อง = 0');
+  ok(rsi([1,2,3],14).every(v=>v===null), 'ข้อมูลไม่พอ ต้องไม่คำนวณมั่ว');
+
+  const flat = Array.from({length:60},(_,i)=>bar(i*864e5,100,100,100,100));
+  ok(simulate(flat, base).trades.length===0, 'ราคานิ่ง ต้องไม่มีเทรด');
+
+  // ลงยาวให้ RSI=0 แล้วเด้ง 1 แท่ง (RSI หักหัวขึ้นแต่ยังต่ำกว่า 35) -> เข้าไม้ที่แท่งถัดไป
+  const setup = (last) => Array.from({length:30},(_,i)=>bar(i*864e5,100-i,100-i,100-i,100-i))
+    .concat([bar(30*864e5,72,72,72,72), bar(31*864e5,73,73,73,73), last, bar(33*864e5,73,73,73,73)]);
+
+  const wick = simulate(setup(bar(32*864e5,73,200,73,73)), base);
+  ok(wick.trades.length===1, 'ไส้เทียนแตะเป้า → ต้องฟิล (limit order ไม่รอราคาปิด)');
+  ok(wick.trades.length===1 && Math.abs(wick.trades[0].ret-0.05)<1e-12, 'ต้องฟิลที่ราคาเป้า ไม่ใช่ยอดไส้');
+  ok(simulate(setup(bar(32*864e5,73,73,73,73)), base).trades.length===0, 'ไม่มีไส้แตะเป้า → ต้องไม่ฟิล');
+
+  // แท่งเดียวแตะทั้งเป้าและจุดตัดขาดทุน -> ต้องนับว่าโดนตัดขาดทุน (ไม่เข้าข้างตัวเอง)
+  const both = simulate(setup(bar(32*864e5,73,200,50,73)), {...base, stp:0.05});
+  ok(both.trades.length===1 && both.trades[0].stop===true, 'แท่งแตะทั้งสองฝั่ง → ต้องนับเป็นตัดขาดทุน');
+
+  // เพดานไม้ต่อวัน
+  const many = Array.from({length:200},(_,i)=>{const p=100+8*Math.sin(i/2); return bar(Math.floor(i/24)*864e5,p,p,p,p);});
+  const cap1 = simulate(many, {...base, tgt:0.001, mpd:1});
+  ok(cap1.trades.length <= Math.ceil(200/24)+1, 'เพดาน 1 ไม้/วัน ต้องกดจำนวนไม้ลงจริง');
+
+  // ไม่มี lookahead: ราคาพุ่งแท่งสุดท้ายแท่งเดียว ต้องคว้าไม่ทัน
+  const spike = Array.from({length:59},(_,i)=>bar(i*864e5,100,100,100,100)).concat(bar(59*864e5,100,999,100,999));
+  ok(simulate(spike, base).trades.length===0, 'ไม่มี lookahead: แท่งสุดท้ายพุ่ง ต้องคว้าไม่ทัน');
+
+  const bad = T.filter(t=>!t.c);
+  $('err').innerHTML = T.map(t=>`<div style="color:${t.c?'var(--good)':'var(--bad)'}">${t.c?'✓':'✗'} ${t.m}</div>`).join('')
+    + `<div style="margin-top:8px;color:${bad.length?'var(--bad)':'var(--good)'}">${
+        bad.length ? `มี ${bad.length} ข้อไม่ผ่าน — อย่าเชื่อผลลัพธ์` : `ผ่านหมด ${T.length} ข้อ`}</div>`;
+};
+
+$('go').click();
+</script>
+</body>
+</html>
